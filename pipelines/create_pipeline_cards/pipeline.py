@@ -72,18 +72,30 @@ def get_map_node_ids(workspace_slug: str) -> set[str]:
     errors = response.get("errors")
     content = response.get("content")
     if errors or not content:
-        raise ValueError(
+        message = (
             f"Failed to read {config.WEBAPP_MAP_PATH} from webapp "
             f"'{config.WEBAPP_SLUG}' in workspace {workspace_slug}: "
             f"{errors or 'webapp not found, or file empty'}"
         )
+        if errors and "WEBAPP_NOT_FOUND" in errors:
+            message += (
+                f". The orchestrator webapp must be deployed in workspace "
+                f"{workspace_slug} under the slug '{config.WEBAPP_SLUG}' before this "
+                "pipeline can run."
+            )
+        # Also log it, so that it shows in the run's Messages and not only in the
+        # traceback of the failed run.
+        current_run.log_error(message)
+        raise ValueError(message)
 
     node_ids = {node["id"] for node in json.loads(content).get("nodes", [])}
     if not node_ids:
-        raise ValueError(
+        message = (
             f"{config.WEBAPP_MAP_PATH} in webapp '{config.WEBAPP_SLUG}' "
             "declares no nodes"
         )
+        current_run.log_error(message)
+        raise ValueError(message)
 
     current_run.log_info(
         f"{len(node_ids)} nodes read from {config.WEBAPP_MAP_PATH} in webapp "
